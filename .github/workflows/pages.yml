@@ -1,0 +1,62 @@
+name: Publish public demo (Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# No automatic Pages setup, no deployment from unreviewed PRs.
+# Owner must opt in in Settings > Pages (GitHub Actions)
+# and set repository variable PAGES_ENABLED to true.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main' && vars.PAGES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - name: Build the public demo
+        run: python tools/build.py
+      - name: Verify build
+        run: test -s dist/index.html
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload only the static website
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+  deploy:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main' && vars.PAGES_ENABLED == 'true'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
